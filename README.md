@@ -1,94 +1,77 @@
-# Gridscape
+<p align="center">
+  <img src="docs/banner.svg" alt="Gridscape: Turns any GitHub profile into a 3D skyline of its contributions." width="100%">
+</p>
 
-Turn any GitHub profile into an interactive **3D contribution skyline** — and share it.
+<p align="center">
+  <a href="https://hjorven.github.io/gridscape/"><b>Play</b></a> ·
+  <a href="https://jorven.de">jorven.de</a> ·
+  <a href="#run-locally">Run locally</a>
+</p>
 
-**Live:** https://hjorven.github.io/gridscape/
+Turns any GitHub profile into a 3D skyline of its contributions.
 
 ## Features
 
-- Enter a username, `@handle` or any `github.com/...` link
-- 3D skyline (Three.js): drag to rotate, pinch/scroll to zoom, hover/tap a day for details
-- Year switcher (last 12 months + every year with data), 7 color themes, 2D fallback
-- Stats: total, longest/current streak, best day, active days, favorite weekday, weekly rhythm
-- Top languages and most-starred repos
-- Sharing: deep links (`?user=...&year=...&theme=...`), 1200x630 share card PNG, 3D screenshot,
-  native share sheet on phones, X / Bluesky / LinkedIn / Reddit, README badge
-- Responsive (phone, tablet, desktop), light/dark mode, reduced-motion support, PWA manifest
-- SEO: meta + Open Graph + Twitter cards, JSON-LD, sitemap, robots.txt, custom 404
-- Security: Content-Security-Policy, all user data rendered as text (no `innerHTML`)
-- No backend, no build step, no cookies, no tracking
+- Takes a username, an `@handle` or any `github.com/...` link, then draws one building per day of the contribution calendar.
+- Shows the last 365 days or any calendar year from 2008 on that the contributions API returns. Each view has its own link (`?user=torvalds&year=2024`).
+- Six numbers per view: total contributions, longest streak, current streak, best day, share of active days and favorite weekday, plus a weekday bar chart.
+- Top 6 languages (by number of repositories) and the 6 most-starred repositories, counted from the user's own public repositories, forks excluded.
+- Exports a 1200 x 630 share card and a PNG of the current view, opens the system share sheet where the browser supports it, links to X, Bluesky, LinkedIn and Reddit, and builds a README badge in Markdown.
+- Uses GitHub's own contribution colors and follows the site's light or dark mode. A flat 2D grid is one click away and takes over when WebGL is missing.
 
-## Data sources
+## The hard part
 
-| Data | Source | Limit |
-|---|---|---|
-| Contribution calendar | [github-contributions-api](https://github.com/grubersjoe/github-contributions-api) | cached ~1 h |
-| Profile, repos | GitHub REST API (unauthenticated) | 60 requests/hour per IP |
+A year is about 53 weeks wide and only 7 days deep, so the city is a long thin strip, and it has to fit on a wide monitor and on a phone held upright. A fixed camera distance either cuts off the ends or leaves the city tiny. `resetCamera()` in [`js/scene.js`](js/scene.js) projects the eight corners of a box around the city onto the screen and runs a 24-step binary search for the closest distance where all of them stay inside 92% of the width and 86% of the height. On portrait screens the camera looks down the long axis instead, so the city runs into the distance. It runs for every new user or year and on the reset button. A window resize only triggers it when the screen flips between portrait and landscape, so the user's rotation survives.
 
-Results are cached in `sessionStorage` for 10 minutes.
+## Tech stack
+
+- JavaScript (ES modules), no framework, no build step
+- Three.js 0.187.0, loaded from jsDelivr through an import map
+- No backend: data comes from the GitHub REST API and [github-contributions-api](https://github.com/grubersjoe/github-contributions-api), cached in `sessionStorage` for 10 minutes
+- Hosted on GitHub Pages from the `main` branch
 
 ## Run locally
 
-ES modules need a web server (opening `index.html` directly will not work):
+Requirements: Python 3 (or any other static file server) and an internet connection for Three.js and the APIs. ES modules do not load from `file://`. Opening `index.html` directly shows the page, but the form does nothing.
 
 ```bash
+git clone https://github.com/hjorven/gridscape.git
 cd gridscape
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000
+Then open http://localhost:8000.
 
-## Deploy to GitHub Pages
+The GitHub API allows 60 requests per hour per IP without a token. A lookup that is not cached uses two of them (profile and repositories). When the limit is reached, new lookups fail with a message that says how many minutes are left. Profiles looked up in the same tab in the last 10 minutes still load from the cache.
 
-```bash
-cd gridscape
-git init
-git add .
-git commit -m "Initial commit: Gridscape"
-git branch -M main
-gh repo create gridscape --public --source=. --remote=origin --push
-gh api -X POST repos/hjorven/gridscape/pages -f "source[branch]=main" -f "source[path]=/"
-```
-
-Without the GitHub CLI: create a public repo `gridscape` on github.com, then
-
-```bash
-git remote add origin https://github.com/hjorven/gridscape.git
-git push -u origin main
-```
-
-and enable **Settings → Pages → Deploy from a branch → `main` / `/ (root)`**.
-
-### Different repo name or custom domain?
-
-The URL `https://hjorven.github.io/gridscape/` is hard-coded in `index.html` (canonical, Open Graph,
-JSON-LD), `robots.txt`, `sitemap.xml` and `404.html`. Search and replace it if you change it.
-
-### Editing the import map
-
-`index.html` contains a CSP hash for the inline `<script type="importmap">`. If you change the import map
-(e.g. a new Three.js version), recompute the hash and replace the old `sha256-...` value:
-
-```bash
-python3 -c "import re,hashlib,base64;s=open('index.html').read();m=re.search(r'<script type=\"importmap\">(.*?)</script>',s,re.S);print('sha256-'+base64.b64encode(hashlib.sha256(m.group(1).encode()).digest()).decode())"
-```
+Notes on the data flow, the Content-Security-Policy hash and the hard-coded site URL are in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 ## Project structure
 
+```text
+gridscape/
+├── index.html            page, meta tags, Content-Security-Policy, import map
+├── css/style.css         all styles, light and dark mode, breakpoints
+├── js/app.js             UI controller: form, URL state, stats, 2D grid, sharing
+├── js/api.js             input parsing, fetching, sessionStorage cache
+├── js/stats.js           date ranges, grid layout, streaks and other numbers
+├── js/scene.js           Three.js skyline, camera fit, hover and tap picking
+├── js/share.js           share card, downloads, Web Share API, social links, badge
+├── js/palettes.js        GitHub's dark and light contribution colors
+├── assets/               favicon, app icons, Open Graph image
+├── docs/                 banner and developer notes
+├── 404.html              GitHub Pages error page
+└── manifest.webmanifest  web app manifest
 ```
-index.html            page, SEO tags, CSP, import map
-css/style.css         all styles (tokens, light/dark, responsive)
-js/app.js             UI controller, URL state, rendering
-js/api.js             data fetching, input parsing, caching
-js/stats.js           date ranges, grid layout, statistics
-js/scene.js           Three.js skyline (InstancedMesh, OrbitControls)
-js/share.js           share card, downloads, Web Share API, social links
-js/palettes.js        color themes
-assets/               favicon, app icons, og-image
-manifest.webmanifest  PWA manifest
-404.html, robots.txt, sitemap.xml, .nojekyll
-```
+
+## Credits
+
+Contribution calendars come from [github-contributions-api](https://github.com/grubersjoe/github-contributions-api) by grubersjoe, which reads the public calendar from github.com and caches it for an hour. Gridscape is not affiliated with GitHub.
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE).
+
+---
+
+<p align="center"><sub>Made in Berlin by <a href="https://jorven.de">Jorven</a></sub></p>
